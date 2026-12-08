@@ -276,12 +276,19 @@ export const cablePullover: Move = (() => {
 })();
 
 /**
- * Side-lying cable pullover, seen from above (the person lies on the side along a bench, so the picture is the body's
- * own plane): the cable from a low pulley beyond the head; the upper arm, the elbow half bent all the way, sweeps
- * from overhead past the chest down to the hip.
+ * Side-lying cable pullover: lying on the side along a bench (bottom arm supporting the head, knees slightly bent
+ * and staggered for balance); the cable comes from a low pulley beyond the head, and the top arm sweeps from
+ * overhead down to the hip.
  */
 export const sideLyingPullover: Move = (() => {
-  const base = { anchor: { at: 'hip' as const, to: [58, 70.6] as V }, trunk: -90, head: -6, leg: { a: 90, b: 88, foot: 178 } };
+  const base = {
+    anchor: { at: 'hip' as const, to: [58, 70.6] as V },
+    trunk: -90,
+    head: -6,
+    leg: { a: 120, b: 68, foot: 158 },
+    farLeg: { a: 106, b: 56, foot: 146 },
+    farArm: { a: 230, b: 315 },
+  };
   const pulley: V = [4, 71];
   return {
     frames: [

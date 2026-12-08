@@ -958,7 +958,8 @@ function JournalBody({
     const e = latest.current[ei];
     if (e.sets.length >= 10) return;
     const last = e.sets[e.sets.length - 1];
-    update(latest.current.map((x, i) => (i === ei ? { ...x, sets: [...x.sets, { weight: last?.weight || 0, reps: 0, rir: null }] } : x)));
+    const nextPrev = plan[ei]?.previousSets[e.sets.length];
+    update(latest.current.map((x, i) => (i === ei ? { ...x, sets: [...x.sets, { weight: last?.weight || nextPrev?.weight || 0, reps: 0, rir: null }] } : x)));
   };
   const removeSet = (ei: number) => {
     const e = latest.current[ei];
@@ -1710,6 +1711,22 @@ function JournalBody({
                     </div>
                   );
                 })}
+                {e.previousSets.length > r.sets.length && (
+                  <div className="sets-extra-prev">
+                    <span className="muted small num">
+                      В прошлый раз ещё:{' '}
+                      {e.previousSets
+                        .slice(r.sets.length)
+                        .map((p, idx) => `#${r.sets.length + idx + 1} ${fmtKg(p.weight)}×${p.reps}`)
+                        .join(', ')}
+                    </span>
+                    {r.sets.length < 10 && (
+                      <button className="link-btn small" onClick={() => addSet(ei)}>
+                        + подход
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
               {/* «+» / «−» change today's sets only; the program keeps its number until saved there. */}
               {canProgram && !r.extra && r.sets.length !== e.sets && (

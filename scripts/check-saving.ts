@@ -725,6 +725,35 @@ async function main() {
     expect(prev['lat-pulldown'][1] === 0 && prev['leg-press'][1] === 1, 'a skipped exercise brings no sets of its own', prev);
   }
 
+  console.log('25. «Было» не теряется: дозапись после комментария без подходов и восстановление из истории');
+  {
+    const s = await setup('prevheal', ['leg-press', 'lat-pulldown'], ['bench-press']);
+    await s.T.open();
+    await s.C.open();
+    // Trainer finishes with a comment on lat-pulldown (no sets yet) → noteOnLast writes sets:[] without completedAt.
+    s.T.set('leg-press', 0, { weight: 80, reps: 12 });
+    s.T.entries.find((e) => e.exerciseId === 'lat-pulldown')!.note = 'тянуть плавно';
+    s.T.pending = true;
+    await s.T.save();
+    expect(!!(await s.T.finish()).sessionId, 'finished');
+    // Client had done sets on lat-pulldown and sends them right after: addToFinished must update lastResultTable too.
+    s.C.set('lat-pulldown', 0, { weight: 45, reps: 10 });
+    s.C.set('lat-pulldown', 1, { weight: 45, reps: 10 });
+    expect((await s.C.save()).amended === true, 'late sets join the finished workout');
+    const next = await s.T.open();
+    const lp = next.day.exercises.find((e: any) => e.exerciseId === 'lat-pulldown');
+    expect(lp?.previousSets?.length === 2 && lp.previousSets[0].weight === 45, 'next week sees sets added after a note-only save', lp);
+    // Even if `last:` was cleared/missing while history has sets, GET /api/workout recovers from sessions.
+    const lastT = 'last:' + s.clientId.replace(/[^a-zA-Z0-9_-]/g, '_') + ':leg-press';
+    const rows = (await sdk.db.list(lastT, { limit: 5 })).items;
+    if (rows.length) await sdk.db.remove(lastT, rows.map((r) => r.id));
+    const healed = await s.T.open();
+    const leg = healed.day.exercises.find((e: any) => e.exerciseId === 'leg-press');
+    expect(leg?.previousSets?.length === 1 && leg.previousSets[0].weight === 80, 'GET /api/workout recovers previousSets from history', leg);
+    const prevApi = await call(s.trainer, 'GET', `/api/previous/${s.trainer}/${s.program.id}/leg-press`);
+    expect(prevApi.previousSets?.length === 1 && prevApi.previousSets[0].weight === 80, 'GET /api/previous returns healed previousSets', prevApi);
+  }
+
   console.log(`\n${checks} проверок, ошибок: ${failures}`);
   process.exit(failures ? 1 : 0);
 }

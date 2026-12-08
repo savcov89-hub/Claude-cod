@@ -701,6 +701,36 @@ export function createHandler({ db, accounts, error, json, requireAuth, router, 
     }
   }
 
+  /**
+   * Last recorded sets of an exercise for a client: reads `last:`, and when it has no sets (e.g. a note-only row
+   * prevented an update, or `last:` fell out of sync with history) falls back to `sessions` once and heals `last:`.
+   */
+  function lastResultReader(ownerId: string) {
+    let history: Promise<SessionRecord[]> | null = null;
+    const sessions = () =>
+      (history ||= listAll<SessionRecord>(sessionsTable(ownerId), 400).then((list) =>
+        list.sort((a, b) => b.completedAt.localeCompare(a.completedAt)),
+      ));
+    return async (exerciseId: string): Promise<{ sets: SetEntry[]; completedAt?: string; note?: string } | undefined> => {
+      const lastT = lastResultTable(ownerId, exerciseId);
+      const last = await first<{ sets?: SetEntry[]; completedAt?: string; note?: string; noteAt?: string }>(lastT);
+      if (last?.sets?.length) return { ...last, sets: last.sets };
+      const all = await sessions();
+      let found: SessionExercise | undefined;
+      const hit = all.find((s) => (found = s.exercises.find((x) => x.exerciseId === exerciseId && x.sets.length > 0)));
+      if (!hit || !found) return last ? { ...last, sets: last.sets || [] } : undefined;
+      const note = last?.note && (!last.noteAt || last.noteAt >= hit.completedAt) ? last.note : found.note;
+      const healed = {
+        sets: found.sets,
+        completedAt: hit.completedAt,
+        ...(note ? { note } : {}),
+        ...(last?.noteAt && note === last.note ? { noteAt: last.noteAt } : {}),
+      };
+      await upsertSingle(lastT, healed);
+      return healed;
+    };
+  }
+
   async function performedOf(trainerId: string, day: ProgramDay | undefined, entries: SessionExercise[]) {
     const performed = entries
       .map(({ skipped: _skipped, extra: _extra, ...e }) => ({ ...e, sets: e.sets.filter((s) => s.reps > 0).map(cleanSet) }))
@@ -991,8 +1021,8 @@ export function createHandler({ db, accounts, error, json, requireAuth, router, 
       ]);
       for (const e of performed) {
         const lastT = lastResultTable(access.ownerId, e.exerciseId);
-        const last = await first<{ completedAt: string }>(lastT);
-        if (!last || last.completedAt <= session.completedAt)
+        const last = await first<{ completedAt?: string }>(lastT);
+        if (!last?.completedAt || last.completedAt <= session.completedAt)
           await upsertSingle(lastT, { sets: e.sets, completedAt: session.completedAt, ...(e.note ? { note: e.note } : {}) });
       }
       await noteOnLast(access.ownerId, skipped, session.completedAt);
@@ -2587,9 +2617,10 @@ export function createHandler({ db, accounts, error, json, requireAuth, router, 
         if (!day) return error('Тренировка не найдена.', 404);
         const equipmentOf = equipmentLookup(trainerId);
         const art = await artOf(trainerId);
+        const lastOf = lastResultReader(ownerId);
         const exercises = await Promise.all(
           day.exercises.map(async (e) => {
-            const last = await first<{ sets: SetEntry[]; completedAt?: string; note?: string }>(lastResultTable(ownerId, e.exerciseId));
+            const last = await lastOf(e.exerciseId);
             return {
               ...withArt(e, art),
               equipment: await equipmentOf(e.exerciseId),
@@ -2630,7 +2661,7 @@ export function createHandler({ db, accounts, error, json, requireAuth, router, 
         const { trainerId, programId, exerciseId } = ctx.params;
         const access = await workoutOwner(ctx.user!.userId, trainerId, programId);
         if (!access) return error('Нет доступа к тренировке.', 403);
-        const last = await first<{ sets: SetEntry[]; completedAt?: string; note?: string }>(lastResultTable(access.ownerId, exerciseId));
+        const last = await lastResultReader(access.ownerId)(exerciseId);
         const art = (await artOf(trainerId))[exerciseId];
         return json({
           equipment: await equipmentLookup(trainerId)(exerciseId),

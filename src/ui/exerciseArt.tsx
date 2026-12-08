@@ -3,6 +3,7 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Search } from 'lucide-react';
 import { catalog } from '../catalog';
+import { matchExercise, MAYBE, normName } from '../exerciseMatch';
 import { exerciseRules } from '../trainingRules';
 import { exerciseLoad, loadText } from '../volume';
 import { TECHNIQUE } from '../exerciseTechnique';
@@ -13,6 +14,8 @@ import { FigureMotion, FigurePose, MOVES, type AnyMove } from './figure';
 export interface ArtSubject {
   exerciseId?: string;
   id?: string;
+  name?: string;
+  exerciseName?: string;
   muscleGroup?: string;
   equipment?: string;
   muscles?: string[];
@@ -38,21 +41,34 @@ const GROUP_OF: Record<string, string> = {
   erectors: 'Разгибатели',
 };
 
-/** The picture of an exercise: its own, or a typical one of its muscle group and equipment (the trainer's own). */
+/** The picture of an exercise: its own, or matched by name / muscle group and equipment (the trainer's own). */
 export function moveFor(e: ArtSubject): AnyMove {
   if (e.art && MOVES[e.art]) return MOVES[e.art];
   const id = e.exerciseId || e.id || '';
   if (MOVES[id]) return MOVES[id];
   const g = e.muscleGroup || GROUP_OF[e.muscles?.[0] || ''] || '';
   const eq = e.equipment || '';
+  const title = e.name || e.exerciseName || '';
+  if (title) {
+    const m = matchExercise(title, catalog, g || undefined);
+    if (m.exercise && m.score >= MAYBE && MOVES[m.exercise.id]) return MOVES[m.exercise.id];
+    const n = normName(title);
+    if (/подтяг/.test(n)) return MOVES['pull-up'];
+    if (/брус/.test(n)) return MOVES.dips;
+    if (/пуловер|пулловер/.test(n)) return MOVES['cable-pullover'];
+    if (/вис/.test(n) && /ног|колен/.test(n)) return MOVES['hanging-leg-raise'];
+    if (/тяга/.test(n) && /пояс|нижн|горизонт/.test(n)) return MOVES['seated-row'];
+    if (/жим/.test(n) && /плеч|арнольд|вверх|над голов/.test(n)) return MOVES[/штанг/.test(n) ? 'overhead-press' : 'dumbbell-shoulder-press'];
+  }
   const machine = /Тренаж/.test(eq);
   const plates = /блин/i.test(eq);
   const cable = /Блок/.test(eq);
   const dumbbells = /Гантел/.test(eq);
+  const bodyweight = /Собствен/.test(eq);
   const pick = (...ids: string[]) => MOVES[ids.find((x) => MOVES[x]) || 'back-squat'];
-  if (/Грудь/.test(g)) return pick(dumbbells ? 'incline-dumbbell-press' : cable ? 'cable-fly' : plates ? 'plate-chest-press' : machine ? 'machine-chest-press' : 'bench-press');
+  if (/Грудь/.test(g)) return pick(bodyweight ? 'dips' : dumbbells ? 'incline-dumbbell-press' : cable ? 'cable-fly' : plates ? 'plate-chest-press' : machine ? 'machine-chest-press' : 'bench-press');
   if (/Разгибатели/.test(g)) return pick(machine ? 'stack-back-extension' : 'back-extension');
-  if (/Спина|Широч/.test(g)) return pick(cable ? 'lat-pulldown' : plates ? 'plate-seated-row' : machine ? 'stack-seated-row' : dumbbells ? 'one-arm-row' : 'barbell-row');
+  if (/Спина|Широч/.test(g)) return pick(bodyweight ? 'pull-up' : cable ? 'lat-pulldown' : plates ? 'plate-seated-row' : machine ? 'stack-seated-row' : dumbbells ? 'one-arm-row' : 'barbell-row');
   if (/Квадрицепс/.test(g)) return pick(plates ? 'leg-press' : machine ? 'leg-extension' : dumbbells ? 'bulgarian-split-squat' : 'back-squat');
   if (/Бицепс бедра|Задняя/.test(g)) return pick(machine ? 'seated-leg-curl' : 'rdl');
   if (/Приводящ/.test(g)) return pick('hip-adduction');
@@ -60,7 +76,7 @@ export function moveFor(e: ArtSubject): AnyMove {
   if (/Икр/.test(g)) return pick(/сид/i.test(eq) ? 'seated-calf-raise' : 'standing-calf-raise');
   if (/Плеч/.test(g)) return pick(cable ? 'cable-lateral-raise' : machine ? 'machine-shoulder-press' : dumbbells ? 'lateral-raise' : 'overhead-press');
   if (/Бицепс/.test(g)) return pick(cable ? 'cable-curl' : machine ? 'stack-biceps-curl' : dumbbells ? 'dumbbell-curl' : 'barbell-curl');
-  if (/Трицепс/.test(g)) return pick(cable ? 'triceps-pushdown' : machine ? 'stack-triceps-press' : 'lying-triceps-extension');
+  if (/Трицепс/.test(g)) return pick(bodyweight ? 'dips' : cable ? 'triceps-pushdown' : machine ? 'stack-triceps-press' : 'lying-triceps-extension');
   if (/Пресс|Кор/.test(g)) return pick(cable ? 'cable-crunch' : machine ? 'stack-ab-crunch' : 'crunch');
   return pick('back-squat');
 }
@@ -91,6 +107,8 @@ export const ExerciseThumb = memo(
   (a, b) =>
     a.size === b.size &&
     (a.exercise.exerciseId || a.exercise.id) === (b.exercise.exerciseId || b.exercise.id) &&
+    a.exercise.name === b.exercise.name &&
+    a.exercise.exerciseName === b.exercise.exerciseName &&
     a.exercise.art === b.exercise.art &&
     a.exercise.equipment === b.exercise.equipment &&
     a.exercise.muscleGroup === b.exercise.muscleGroup &&

@@ -198,6 +198,10 @@ export function TextWorkout({
     if (dated) setMode('history');
   }, [dated]);
   const programs = programsOf(data.programs, clientId);
+  const clientExercises = useMemo(() => {
+    const ids = new Set(programs.flatMap((p) => p.days.flatMap((d) => d.exercises.map((e) => e.exerciseId))));
+    return data.exercises.filter((x) => ids.has(x.id));
+  }, [programs, data.exercises]);
   const [target, setTarget] = useState<string>('');
   const targetProgram = programs.find((p) => p.id === target);
   const [programName, setProgramName] = useState('Программа');
@@ -217,6 +221,14 @@ export function TextWorkout({
     const byModel = e.exerciseId && data.exercises.find((x) => x.id === e.exerciseId);
     if (byModel) return { kind: 'base', exercise: byModel, sure: true };
     const m = matchExercise(e.name, data.exercises, e.group, aliases);
+    // Prefer an exercise already in this client's programs when it matches the same movement/group
+    // (e.g. «Жим ногами» → client's «Жим ногами (блины)» instead of another duplicate id in the catalog).
+    if (!aliases[key] && clientExercises.length) {
+      const inClient = matchExercise(e.name, clientExercises, e.group);
+      if (inClient.exercise && inClient.score >= 0.72 && (!m.exercise || inClient.exercise.muscleGroup === m.exercise.muscleGroup)) {
+        return { kind: 'base', exercise: inClient.exercise, sure: inClient.score >= SURE || (!!m.exercise && m.score >= SURE) };
+      }
+    }
     return m.exercise ? { kind: 'base', exercise: m.exercise, sure: m.score >= SURE } : { kind: 'new' };
   };
   const setsOf = (e: ParsedExercise): ParsedSet[] =>

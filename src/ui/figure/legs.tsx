@@ -281,13 +281,14 @@ function legExtension(plates: boolean): Move {
     show: [[hip[0] - 15, 40], [hip[0] + 40, 70]],
     gear: (j) => {
       const roller = add(j.ankle, dirOf(j.angles.shin + 90), 3.6);
+      const plateAt = add(j.knee, dirOf(j.angles.shin), 9.5);
       return [
         { layer: 'back', node: G.floor() },
         ...seat(hip, -16, { rest: 24, front: 14 }),
         ...(plates ? [] : tower(hip[0] - 12, 38, { stackX: hip[0] - 17 })),
         { layer: 'back', node: G.bar(j.knee, roller, 2) },
         { layer: 'back', node: G.wheel(j.knee, 1.8) },
-        ...(plates ? [{ layer: 'back' as const, node: G.plate(add(j.knee, [-2, -6]), 5.5) }] : []),
+        ...(plates ? [{ layer: 'back' as const, node: G.plate(plateAt, 5.2) }] : []),
         { layer: 'front', node: G.roll(roller, 2.6) },
       ];
     },
@@ -362,13 +363,15 @@ export const standingLegCurl: Move = (() => {
     show: [[a[0] + 26, 40]],
     gear: (j) => {
       const roller = add(j.ankle, dirOf(j.angles.shin - 90), 3.2);
+      const horn = add(j.knee, dirOf(j.angles.shin + 70), 10.5);
       return [
         { layer: 'back', node: G.floor() },
         { layer: 'back', node: G.bar([a[0] + 14, FLOOR], [a[0] + 14, 44], 2.4) },
         { layer: 'mid', node: G.pad(onTrunk(j, 'shoulder', -2, 6.8), onTrunk(j, 'shoulder', -15, 6.8), 3) },
-        ...lever(add(j.knee, [0, 0]), roller),
+        ...lever(j.knee, roller),
         { layer: 'back', node: G.bar(j.knee, [a[0] + 14, j.knee[1]], 1.8) },
-        { layer: 'back', node: G.plate([a[0] + 20, j.knee[1] + 4], 6) },
+        { layer: 'back', node: G.bar(j.knee, horn, 2) },
+        { layer: 'back', node: G.plate(horn, 5.5) },
         { layer: 'front', node: G.roll(roller, 2.4) },
       ];
     },
@@ -459,7 +462,27 @@ function reverseLunge(barbell: boolean): Move {
   };
 }
 export const reverseLungeMove = reverseLunge(false);
-export const plateLunge = reverseLunge(true);
+
+/** Lever machine lunge: standing between the low lever handles, stepping back while holding the plate-loaded arms. */
+export const plateLunge: Move = (() => {
+  const a: V = [54, ANKLE_Y];
+  const pivot: V = [a[0] + 24, FLOOR - 5];
+  return {
+    frames: [
+      { anchor: { at: 'ankle', to: a }, trunk: 4, head: -2, leg: { a: 0, b: 0, foot: 90 }, farLeg: { reach: { to: [a[0] - 1, ANKLE_Y], bend: [1, 0] }, foot: 90 }, arm: { a: 4, b: 4 } },
+      { anchor: { at: 'ankle', to: a }, trunk: 8, head: -6, leg: { a: 84, b: -8, foot: 90 }, farLeg: { reach: { to: [a[0] - 34, ANKLE_Y - 3.5], bend: [0, 1] }, foot: 30 }, arm: { a: 6, b: 6 } },
+    ],
+    work: ['quads', 'glutes'],
+    handGear: 2.4,
+    show: [[a[0] - 40, FLOOR], [pivot[0] + 4, FLOOR]],
+    gear: (j) => [
+      { layer: 'back', node: G.floor() },
+      { layer: 'back', node: G.bar([pivot[0], FLOOR], pivot, 2.4) },
+      ...lever(pivot, j.hand, { plate: 0.45, plateR: 6 }),
+      { layer: 'front', node: G.bar(add(j.hand, [-1.8, 0]), add(j.hand, [1.8, 0]), 1.6) },
+    ],
+  };
+})();
 
 /** Cable kickback: leaning on the machine, the cuffed leg kicks back and up. */
 export const cableKickback: Move = (() => {

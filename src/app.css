@@ -3858,6 +3858,14 @@ h2 {
   background: var(--surface-2);
   color: var(--ink-2);
 }
+.sets-extra-prev {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 2px 0;
+}
 
 /* «Рацион»: its own page in a frame under the client's tabs (ration/) */
 .ration-box {
